@@ -3092,8 +3092,8 @@ KOD_DOSYALARI = (("avukat_perf", None), ("hat", ("akis.py", "donem_akisi.py", "g
                                                   "kaynak.py", "model.py", "okuma.py")))
 HAT_GIRIS_CIKIS = ("__init__.py", "api.py", "api_kimlik.py", "api_yanit.py", "arsiv.py",
                    "ayar.py", "ayar_alan.py", "ayar_yapi.py", "butunluk.py", "calisma.py",
-                   "dataiku_ortam.py", "donem_degiskeni.py", "donem_kayit.py", "kalici_depo.py",
-                   "manifest.py", "ortam.py", "tazelik.py", "tek_yazici.py", "veri_kumeleri.py",
+                   "dataiku_ortam.py", "donem_degiskeni.py", "donem_kayit.py", "donem_secimi.py",
+                   "kalici_depo.py", "manifest.py", "ortam.py", "tazelik.py", "veri_kumeleri.py",
                    "yuva.py")
 SURUM_DISI = (GORUNUM, "kalite")
 _ONBELLEK = {}
@@ -3699,7 +3699,7 @@ OZET = {
     "sema.py": "c873915989a7",
     "sure_ozet.py": "84c368b1390d",
     "sure_puani.py": "b500b8bb28e7",
-    "surum.py": "eb3217d7e7af",
+    "surum.py": "72633c34b3a2",
     "tahsilat.py": "9e6ffeaa765c",
     "tahsilat_evren.py": "2190397aaef9",
     "tahsilat_maruz.py": "79c210b5e620",

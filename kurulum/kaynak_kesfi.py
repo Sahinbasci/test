@@ -10,8 +10,8 @@ ayarları doldurup hücreyi her seferinde yeniden çalıştırın; ayarlara gör
    sayılar). KOD_SUTUNLARI'ndaki sütunların aldığı değerleri ve adetlerini listeler.
 3. TABLO ile birlikte DOSYA_SUTUNU ve DOSYA_NO doluysa: o dosyanın satırlarını gösterir; ekrandaki
    değerlerle karşılaştırıp doğru tabloyu bulduğunuzu doğrulamak için. BU ÇIKTI PAYLAŞILMAZ.
-4. ESLEME doluysa: her kaynak için Dataiku'da "SQL query" veri kümesine yapıştırılacak sorguyu ve
-   ayarlar klasöründeki kaynaklar_ek.json'a eklenecek parçayı yazar.
+4. ESLEME doluysa: her kaynak için Dataiku'da SQL query tarifine (çıktısı kaynak_* veri kümesi)
+   yapıştırılacak sorguyu ve ayarlar klasöründeki kaynaklar_ek.json'a eklenecek parçayı yazar.
 
 Yalnız okur (SELECT); hiçbir tabloya yazmaz. 1, 2 ve 4'ün çıktısı satır verisi içermez; 2'nin
 en küçük ve en büyük değerleri ile kod değerleri paylaşılmadan önce gözden geçirilir.
@@ -188,8 +188,9 @@ def taslak():
         # Takma ad tırnaklıdır: Oracle ve Snowflake tırnaksız adı büyük harfe çevirir.
         secim = ",\n       ".join('{} AS "{}"'.format(ad(k), ad(h))
                                   for k, h in tanim["alanlar"].items())
-        print("\n-- {}: Dataiku'da SQL query veri kümesi (adı kaynaklar.json'daki "
-              "veri_kumesi)\nSELECT {}\nFROM {}".format(kaynak, secim, tablo_adi(tanim["tablo"])))
+        print("\n-- {}: Dataiku'da SQL query tarifi; çıktısı kaynaklar.json'daki veri_kumesi "
+              "(WITH kullanılmaz)\nSELECT {}\nFROM {}".format(kaynak, secim,
+                                                               tablo_adi(tanim["tablo"])))
     print("\nNot: kimlik sütunları (dosya no, avukat kodu, atama referansı) veritabanında sayıysa "
           "sorguda metne çevirin (Oracle: TO_CHAR(SUTUN)); ondalık okunan büyük sayı yuvarlanır. "
           "Açık uç ya da yer tutucu tarihi (9999-12-31, 1900-01-01) sorguda NULL'a çevirin.")

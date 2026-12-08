@@ -3,15 +3,15 @@
 Hücreler "# %%" satırlarıyla ayrılır; her hücreyi sırayla ayrı not defteri hücresine yapıştırıp
 çalıştırın. Sonuç veri kümelerine yazılmaz; yalnız kontrol tablosuna ve ham_arsiv
 klasörünün kontrol/ yoluna küçük bir deneme yazılır.
-1. Kod özeti: kütüphane dosyaları, web uygulamasının dört sekmesi ve iki senaryo adımı;
-   depo kökündeki aktarim_ozeti.txt ile satır satır aynı olmalı. Fark varsa o dosya eksik ya
-   da hatalı yapıştırılmıştır; özette olmayan fazla satır, depodan kaldırılmış ve Dataiku'dan
-   da silinmesi gereken dosyadır. Web uygulaması ve senaryo Dataiku API'siyle okunur; bu
-   sürümde okunamazsa satır "OKUNAMADI" der, sekmeler elle karşılaştırılır. Not defterlerinin
-   (kontrol/) satırı burada yazılmaz; GitHub farkından izlenir. Son satırlar iki senaryonun
-   birbirinin durumunu okuyabildiğini gösterir ("hazır"; değilse senaryo kimliği yanlıştır).
-   Senaryolar ve web uygulaması kurulmadan önce bu satırlar tutmaz (OKUNAMADI, "denetimi
-   yapılamadı"); hücre onlar kurulduktan sonra yeniden çalıştırılır.
+1. Kod özeti: kütüphane dosyaları, web uygulamasının dört sekmesi ve senaryo adımları
+   (gecelik senaryonun 1. ve 2. adımı dahil); depo kökündeki aktarim_ozeti.txt ile satır satır
+   aynı olmalı. Fark varsa o dosya eksik ya da hatalı yapıştırılmıştır; özette olmayan fazla
+   satır, depodan kaldırılmış ve Dataiku'dan da silinmesi gereken dosyadır. Web uygulaması ve
+   senaryo Dataiku API'siyle okunur; bu sürümde okunamazsa satır "OKUNAMADI" der, sekmeler elle
+   karşılaştırılır; "ADIM YOK" senaryoda o sıradaki Python adımının eksik olduğunu gösterir. Not
+   defterlerinin (kontrol/) satırı burada yazılmaz; GitHub farkından izlenir. Senaryolar ve web
+   uygulaması kurulmadan önce bu satırlar tutmaz; hücre onlar kurulduktan sonra yeniden
+   çalıştırılır.
 2. Ayarlar: ayarlar klasöründeki varsayılan params.json ve kaynaklar.json'un özeti (ek dosyalar
    hariç; aktarim_ozeti.txt'deki degiskenler/ satırlarıyla aynı olmalı); params ve kaynaklar
    (varsayılan + ek dosya) doğrulanır; etkin ek dosyalar yazılır. Hesap sürümü yerel çıktıyla
@@ -38,10 +38,10 @@ KUTUPHANE = os.path.dirname(os.path.dirname(os.path.abspath(avukat_perf.__file__
 PAKETLER = ("arayuz", "avukat_perf", "hat")  # araclar/ozet.py ile aynı sıra (test denetler)
 SEKMELER = (("html", "index.html"), ("css", "stil.css"), ("js", "uygulama.js"),
             ("python", "backend.py"))
-SENARYOLAR = (("AVUKAT_PERF_DONEM_SONU", "donem_sonu.py"),
-              ("AVUKAT_PERF_DUMAN", "duman_testi.py"),
-              ("AVUKAT_PERF_GECELIK", "gecelik_calisma.py"),
-              ("AVUKAT_PERF_DENETIM", "gunluk_denetim.py"))
+SENARYOLAR = (("AVUKAT_PERF_GECELIK", 1, "donem_sonu.py"),  # (senaryo, Python adımı sırası)
+              ("AVUKAT_PERF_DUMAN", 0, "duman_testi.py"),
+              ("AVUKAT_PERF_GECELIK", 0, "gecelik_calisma.py"),
+              ("AVUKAT_PERF_DENETIM", 0, "gunluk_denetim.py"))
 
 
 def metin_ozeti(metin):
@@ -75,22 +75,15 @@ try:  # web uygulamasının dört sekmesi (Dataiku API'si sürüme göre değiş
         print("webapp/" + ad, metin_ozeti(sekmeler.get(anahtar) or ""))
 except Exception as hata:  # okunamazsa sekmeler elle karşılaştırılır
     print("webapp OKUNAMADI ({}); sekmeleri elle karşılaştırın".format(type(hata).__name__))
-for senaryo, ad in SENARYOLAR:
+for senaryo, sira, ad in SENARYOLAR:
     try:
         adimlar = proje.get_scenario(senaryo).get_settings().raw_steps
         betik = [adim["params"]["script"] for adim in adimlar
                  if adim.get("type") == "custom_python"]
-        print("tarifler/" + ad, metin_ozeti(betik[0]) if betik else "PYTHON ADIMI YOK")
+        print("tarifler/" + ad, metin_ozeti(betik[sira]) if len(betik) > sira else
+              "ADIM YOK ({} senaryosunda {}. Python adımı)".format(senaryo, sira + 1))
     except Exception as hata:
         print("tarifler/" + ad, "OKUNAMADI ({})".format(type(hata).__name__))
-from hat import tek_yazici  # noqa: E402  senaryolar birbirinin durumunu okuyabilmeli
-
-for senaryo in (tek_yazici.GECELIK, tek_yazici.DONEM_SONU):
-    try:
-        tek_yazici.denetle(proje, senaryo)
-        print("tek yazıcı denetimi", senaryo + ": hazır")
-    except RuntimeError as hata:
-        print("tek yazıcı denetimi", senaryo + ":", hata)
 
 # %% 2. Parametreler
 from avukat_perf.params import dogrula

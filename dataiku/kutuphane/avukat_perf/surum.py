@@ -21,8 +21,8 @@ KOD_DOSYALARI = (("avukat_perf", None), ("hat", ("akis.py", "donem_akisi.py", "g
                                                   "kaynak.py", "model.py", "okuma.py")))
 HAT_GIRIS_CIKIS = ("__init__.py", "api.py", "api_kimlik.py", "api_yanit.py", "arsiv.py",
                    "ayar.py", "ayar_alan.py", "ayar_yapi.py", "butunluk.py", "calisma.py",
-                   "dataiku_ortam.py", "donem_degiskeni.py", "donem_kayit.py", "kalici_depo.py",
-                   "manifest.py", "ortam.py", "tazelik.py", "tek_yazici.py", "veri_kumeleri.py",
+                   "dataiku_ortam.py", "donem_degiskeni.py", "donem_kayit.py", "donem_secimi.py",
+                   "kalici_depo.py", "manifest.py", "ortam.py", "tazelik.py", "veri_kumeleri.py",
                    "yuva.py")
 SURUM_DISI = (GORUNUM, "kalite")
 _ONBELLEK = {}

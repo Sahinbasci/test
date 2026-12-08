@@ -948,19 +948,6 @@ def gecikme(son, params, an=None):
     return int(gecen.total_seconds() // 3600), bool(eski)
 
 
-def donem_sonu_kacti(kayit, an=None):
-    """Ayın 2'si ve sonrasında bu ay hiç dönem sonu çalışması kaydı yok mu: senaryo hiç
-    başlamadı (tetikleyici kapalı, sunucu kapalı), kendi e-postası gelmez. Ay başından önce
-    başarılı gece yoksa (kurulum dönemi) sorulmaz. Günlük denetim senaryosu kullanır."""
-    an = simdi() if an is None else pd.Timestamp(an)
-    if kayit is None or kayit.empty or an.day < 2:
-        return False
-    ozet = kayit[kayit["kaynak"] == OZET]
-    bas, ay_basi = pd.to_datetime(ozet["baslangic"]), an.normalize().replace(day=1)
-    once = ((ozet["tur"] == "GECELIK") & (ozet["durum"] == "GECTI") & (bas < ay_basi)).any()
-    return bool(once and not ((ozet["tur"] == "DONEM_SONU") & (bas >= ay_basi)).any())
-
-
 def kimlik(zaman):
     """Örnek: C20261119020000-a1b2c3."""
     return "C" + pd.Timestamp(zaman).strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
@@ -1137,20 +1124,6 @@ from avukat_perf import birlesik, donem, kalite
 from avukat_perf.params import dogrula_veya_dur
 from avukat_perf.surum import hesap_surumu
 from hat import butunluk, calisma, donem_kayit, gecmis, hesap, manifest, model, okuma
-
-
-def yayimlanacak_donemler(degisken, simdi, puan_donem):
-    """Dönem sonu senaryosunun yayımlayacağı dönemler.
-
-    degisken: "donem" proje değişkeni (düzeltme için elle yazılır) ya da boş. Bir önceki ay
-    henüz yayımlanmadıysa her zaman listededir: değişkeni silmek unutulsa da yeni ay yayımlanır.
-    """
-    onceki = donem.onceki_donem(simdi)
-    yayimlanan = set() if puan_donem is None or puan_donem.empty else set(puan_donem["donem"])
-    donemler = [degisken] if degisken else []
-    if onceki not in donemler and (not degisken or onceki not in yayimlanan):
-        donemler.append(onceki)
-    return donemler
 
 
 def calistir(ortam, params, donem_adi, simdi=None):
@@ -1346,6 +1319,87 @@ def hazirlik_kontrolu(onceki, params):
     return pd.DataFrame([("donem", "HAZIRLIK_SURUMU", "KALDI" if fark else "GECTI", fark, 0,
                           "hazırlık kuralı ya da kod son gecelik çalışmadan sonra değişti; "
                           "önce gecelik çalışma gerekir" if fark else "")], columns=SONUC)
+'''
+
+DOSYALAR["donem_secimi.py"] = r'''"""Dönem sonu adımının yayımlayacağı dönemler, düzeltme kipi ve kaçan yayın alarmı.
+
+Dönem sonu gecelik senaryonun 2. adımıdır ve her gece 1. adımdan sonra çalışır; iki adım aynı
+senaryoda olduğu için hiçbir zaman aynı anda çalışmaz. Değişkenle istenen dönem (elle düzeltme,
+hat/donem_degiskeni.py) her zaman denenir. Önceki ay kendiliğinden yalnız şu üçü birlikteyse
+yayımlanır: henüz yayımlanmamış; sistem o ay canlıydı (ay sonundan önce başarılı gece var; ayın
+ortasında canlıya geçince geçen ay arşiv öncesi veriyle yayımlanmaz); ay sonunu kapsayan başarılı
+çekim var (dönem yayınındaki VERI_KAPSAMI kuralı). Böylece yayımlanmış ay her gece yeniden
+hesaplanmaz, kaynak bekleyen gecede adım düşmez, ayın 1'i gecesi kalırsa ay sonraki başarılı
+gecede yayımlanır. Atlanan dönem için not döner, hata verilmez. Günlük denetim aynı kuralla alarm
+verir (donem_sonu_kacti).
+"""
+import pandas as pd
+
+from avukat_perf import donem
+from hat import calisma, gecmis
+
+
+def _yayimlanan(puan_donem):
+    if puan_donem is None or puan_donem.empty:
+        return set()
+    return set(puan_donem["donem"].astype(str))
+
+
+def canli_miydi(kayit, donem_adi):
+    """Dönem sonundan (dahil) önce başarılı gecelik çalışma var mı."""
+    gece = gecmis.basarili_calismalar(kayit)
+    if gece is None or gece.empty:
+        return False
+    gun = pd.to_datetime(gece["cekim_tarihi"]).dt.normalize()
+    return bool((gun <= donem.kesit(donem_adi)).any())
+
+
+def kapsandi_mi(kayit, donem_adi):
+    """Dönem sonunu kapsayan (kesitten sonraki bir günde) başarılı çekim var mı."""
+    son, _ = gecmis.son_basarili(kayit, "dosya", "2200-01-01")
+    return bool((donem.veri_kapsami(son, donem_adi)["durum"] == "GECTI").all())
+
+
+def yayimlanacak_donemler(degisken, simdi, kayit, puan_donem):
+    """(yayımlanacak dönemler, atlanan dönem için notlar).
+
+    degisken: "donem" proje değişkeninin bugün geçerli değeri (elle düzeltme) ya da None.
+    """
+    donemler = [degisken] if degisken else []
+    onceki = donem.onceki_donem(simdi)
+    if onceki in donemler or onceki in _yayimlanan(puan_donem):
+        return donemler, []
+    if not canli_miydi(kayit, onceki):
+        return donemler, ["{}: ay sonundan önce başarılı gece yok (sistem bu ay canlı değildi); "
+                          "kendiliğinden yayımlanmaz, gerekirse 'donem' değişkeniyle "
+                          "yayımlanır.".format(onceki)]
+    if not kapsandi_mi(kayit, onceki):
+        return donemler, ["{}: ay sonunu kapsayan başarılı gece yok; sonraki başarılı gecede "
+                          "yayımlanır.".format(onceki)]
+    return donemler + [onceki], []
+
+
+def duzeltme_kipi(degisken, kayit, simdi):
+    """Elle düzeltme çalışmasında 1. adım (gecelik) kaynak okumadan atlanır mı: bugün geçerli
+    'donem' değişkeni var ve bugünün gecelik çalışması zaten başarılı. Gündüz okuma ilk görülme
+    günlerini kaydırmasın, yüklenmekte olan kaynak okunmasın; taze veri gerekiyorsa senaryo önce
+    değişkensiz çalıştırılır."""
+    if not degisken:
+        return False
+    son = gecmis.son_basarili_gece(kayit)
+    if son is None:
+        return False
+    return pd.Timestamp(son["cekim_tarihi"]).normalize() == pd.Timestamp(simdi).normalize()
+
+
+def donem_sonu_kacti(kayit, puan_donem, an=None):
+    """Ayın 2'si ve sonrasında, sistemin canlı olduğu önceki ay hâlâ yayımlanmamış mı (gece
+    kaldı, yayın kontrolü geçmedi ya da senaryo hiç çalışmadı; kendi e-postası gelmeyebilir).
+    Günlük denetim senaryosu kullanır."""
+    an = calisma.simdi() if an is None else pd.Timestamp(an)
+    onceki = donem.onceki_donem(an)
+    return bool(an.day >= 2 and canli_miydi(kayit, onceki)
+                and onceki not in _yayimlanan(puan_donem))
 '''
 
 DOSYALAR["gecmis.py"] = r'''"""Çalışma kaydından türetilen geçmiş bilgisi (yalnız okur, hesap yapmaz).
@@ -2303,40 +2357,6 @@ def denetle(ad, ham, ayar, cekim, params):
     return kaynak_zamani, pd.DataFrame([satir], columns=kalite.SONUC)
 '''
 
-DOSYALAR["tek_yazici.py"] = r'''"""Tek yazıcı: gecelik ve dönem sonu senaryoları aynı anda çalışmaz.
-
-İkisi de çalışma kaydını ve yalnız eklenen tabloları okuyup bütünüyle yeniden yazar (bkz.
-calisma.kaydet); aynı anda çalışırlarsa birinin yazdığı kaybolur ve bütünlük denetimi bunu
-göremez. Her senaryo adımı başında diğer senaryonun o an çalışıp çalışmadığına Dataiku API'siyle
-bakılır; çalışıyorsa adım hiçbir şey okumadan ve yazmadan durur, senaryo başarısız olur
-(bildirim) ve diğeri bitince elle yeniden çalıştırılır. Aynı senaryonun ikinci kez başlamasını
-Dataiku kendisi engeller. Senaryo kimlikleri kurulumdaki adlardır (kurulum/README.md, 6. bölüm).
-Denetim yapılamazsa (senaryo bulunamadı, yetki) adım yine durur: kayıp riskiyle çalışmaktansa
-çalışmamak yeğdir; neden iletide yazılır.
-"""
-GECELIK, DONEM_SONU = "AVUKAT_PERF_GECELIK", "AVUKAT_PERF_DONEM_SONU"
-
-
-def denetle(proje, kendi):
-    """kendi dışındaki senaryo şu an çalışıyorsa ya da bu denetlenemiyorsa hata verir.
-
-    proje: Dataiku proje nesnesi (dataiku.api_client().get_default_project()).
-    """
-    if kendi not in (GECELIK, DONEM_SONU):
-        raise ValueError("bilinmeyen senaryo: " + str(kendi))
-    diger = DONEM_SONU if kendi == GECELIK else GECELIK
-    try:
-        calisan = proje.get_scenario(diger).get_current_run()
-    except Exception as hata:
-        raise RuntimeError("Tek yazıcı denetimi yapılamadı: {} senaryosunun durumu okunamadı "
-                           "({}). Senaryo kimliğini ve yetkiyi denetleyin; bu çalışma hiçbir "
-                           "şey yazmadan durdu.".format(diger, type(hata).__name__))
-    if calisan is not None:
-        raise RuntimeError("{} senaryosu şu an çalışıyor; iki senaryo aynı anda çalışırsa "
-                           "çalışma kaydının bir kısmı kaybolur. Bu çalışma hiçbir şey yazmadan "
-                           "durdu; {} bitince yeniden çalıştırın.".format(diger, diger))
-'''
-
 DOSYALAR["veri_kumeleri.py"] = r'''"""Dataiku'da önceden oluşturulacak veri kümeleri ve yönetilen klasörler.
 
 Kurulum not defteri (dataiku/kontrol/kurulum.py) CIKTI'daki adları oluşturur: sonuç ve model
@@ -2456,11 +2476,12 @@ OZET = {
     "ayar_alan.py": "db65c0c6dca5",
     "ayar_yapi.py": "3302c36ca279",
     "butunluk.py": "e8a1dc542a17",
-    "calisma.py": "c518a22f5e1d",
+    "calisma.py": "736c0eaa7f56",
     "dataiku_ortam.py": "eff13995677d",
-    "donem_akisi.py": "cf3de9230bed",
+    "donem_akisi.py": "2337b90cd273",
     "donem_degiskeni.py": "8a895d387572",
     "donem_kayit.py": "f6cf157e5f9a",
+    "donem_secimi.py": "ec9a3a744fc9",
     "gecmis.py": "d197757ad016",
     "gozlem_kapisi.py": "0b6e25375761",
     "hesap.py": "9f047f3e542b",
@@ -2472,7 +2493,6 @@ OZET = {
     "okuma.py": "355171bb3834",
     "ortam.py": "94f08dc02337",
     "tazelik.py": "10dfa4ac973e",
-    "tek_yazici.py": "d1fbfda7150c",
     "veri_kumeleri.py": "cf116b54f64a",
     "yuva.py": "8103a72527bd",
 }

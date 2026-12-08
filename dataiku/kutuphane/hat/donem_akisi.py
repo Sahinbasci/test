@@ -18,20 +18,6 @@ from avukat_perf.surum import hesap_surumu
 from hat import butunluk, calisma, donem_kayit, gecmis, hesap, manifest, model, okuma
 
 
-def yayimlanacak_donemler(degisken, simdi, puan_donem):
-    """Dönem sonu senaryosunun yayımlayacağı dönemler.
-
-    degisken: "donem" proje değişkeni (düzeltme için elle yazılır) ya da boş. Bir önceki ay
-    henüz yayımlanmadıysa her zaman listededir: değişkeni silmek unutulsa da yeni ay yayımlanır.
-    """
-    onceki = donem.onceki_donem(simdi)
-    yayimlanan = set() if puan_donem is None or puan_donem.empty else set(puan_donem["donem"])
-    donemler = [degisken] if degisken else []
-    if onceki not in donemler and (not degisken or onceki not in yayimlanan):
-        donemler.append(onceki)
-    return donemler
-
-
 def calistir(ortam, params, donem_adi, simdi=None):
     """Bir dönemi yayımlar; özet sözlüğü döndürür (karar, yayin). Model tablosu okunamazsa ya
     da hesap veya yayın hata verirse de çalışma kayda geçer (hat/donem_kayit.py)."""

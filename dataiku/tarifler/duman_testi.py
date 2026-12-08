@@ -1,20 +1,30 @@
 """Duman testi: ayrı bir Dataiku senaryosunun "Python kodu çalıştır" adımına yapıştırılır.
 
 Senaryo: AVUKAT_PERF_DUMAN · tetikleyici yok · tek adım: bu kod. Her yayından sonra
-(Automation node'da bundle etkinleştirilince) ve Designer'da kurulumdan sonra elle ya da yayın
-hattından çalıştırılır. Yalnız okur, hiçbir tabloya yazmaz, kaynakları okumaz, iş kuralı
-içermez. Denetimler: kütüphane yüklenir; ayarlar klasöründeki params ve kaynaklar geçerlidir;
-hattın yazdığı bütün veri kümeleri, yöntemi "dataiku" olan kaynakların veri kümeleri ve
-klasörler projede vardır; gecelik ve dönem sonu senaryoları beklenen kimlikle vardır (tek yazıcı
-denetimi buna dayanır); çalışma kaydı okunur. Her satır TAMAM ya da SORUN der; bir SORUN varsa
-adım hata verir ve senaryo başarısız olur. İletiler satır verisi içermez.
+(Automation node'da bundle etkinleştirilince) ve Designer'da kurulumdan sonra (web uygulaması
+kurulduktan sonra) elle ya da yayın hattından çalıştırılır. Önce web uygulamasının arka ucunu
+yeniden başlatır: yeni kütüphane ancak böyle yüklenir (açık istekler kesilir; gündüz teşhis için
+çalıştırırken bunu bilin). Veri kümelerine yazmaz, kaynakları okumaz, iş kuralı içermez.
+Denetimler: kütüphane yüklenir; ayarlar klasöründeki params ve kaynaklar geçerlidir; hattın
+yazdığı bütün veri kümeleri, yöntemi "dataiku" olan kaynakların veri kümeleri ve klasörler
+projede vardır; senaryolar beklenen kimlikle vardır ve dönem sonu artık ayrı senaryo değildir
+(gecelik senaryonun 2. adımı; eski senaryo kalırsa ikisi aynı anda çalışıp çalışma kaydını
+bozabilir); çalışma kaydı okunur; en sonda arka uç çalışıyordur. Her satır TAMAM ya da SORUN
+der; bir SORUN varsa adım hata verir ve senaryo başarısız olur. İletiler satır verisi içermez.
 """
+import time
+
 import dataiku
 
 from avukat_perf import SURUM
 from avukat_perf.params import dogrula as params_dogrula
-from hat import ayar, gecmis, tek_yazici, veri_kumeleri
+from hat import ayar, gecmis, veri_kumeleri
 from hat.dataiku_ortam import DataikuOrtam
+
+SENARYOLAR = ("AVUKAT_PERF_GECELIK", "AVUKAT_PERF_DENETIM", "AVUKAT_PERF_DUMAN")
+ESKI_SENARYO = "AVUKAT_PERF_DONEM_SONU"
+WEB_UYGULAMASI = "avukat_performans"
+BEKLEME_SN, ARALIK_SN = 90, 3  # arka ucun açılmasını bekleme süresi ve yoklama aralığı
 
 proje = dataiku.api_client().get_default_project()
 ortam = DataikuOrtam()
@@ -34,6 +44,38 @@ def eksik_yoksa(beklenen, var, tur):
     if eksik:
         raise LookupError("{} eksik {}: {}".format(len(eksik), tur, ", ".join(eksik[:20])))
     return "{} {} var".format(len(set(beklenen)), tur)
+
+
+def _alan(oge, ad):
+    return oge.get(ad) if isinstance(oge, dict) else getattr(oge, ad, None)
+
+
+def web_uygulamasi():
+    """Adı WEB_UYGULAMASI olan tek web uygulaması (başka uygulamaya dokunulmaz)."""
+    eslesen = [oge for oge in proje.list_webapps() if _alan(oge, "name") == WEB_UYGULAMASI]
+    if len(eslesen) != 1:
+        raise LookupError("adı {} olan {} web uygulaması var; tam bir tane olmalı".format(
+            WEB_UYGULAMASI, len(eslesen)))
+    return proje.get_webapp(_alan(eslesen[0], "id"))
+
+
+def arka_ucu_yeniden_baslat():
+    uygulama = web_uygulamasi()
+    baslat = getattr(uygulama, "start_or_restart_backend", None) or uygulama.restart_backend
+    is_ = baslat()
+    if hasattr(is_, "wait_for_result"):
+        is_.wait_for_result()
+    return WEB_UYGULAMASI + " yeniden başlatıldı"
+
+
+def arka_ucu_denetle():
+    uygulama, bitis = web_uygulamasi(), time.time() + BEKLEME_SN
+    while not uygulama.get_state().running:
+        if time.time() > bitis:
+            raise RuntimeError("arka uç {} sn içinde açılmadı; web uygulamasının Logs "
+                               "sekmesine bakın".format(BEKLEME_SN))
+        time.sleep(ARALIK_SN)
+    return WEB_UYGULAMASI + " arka ucu çalışıyor"
 
 
 def ayarlari_denetle():
@@ -57,7 +99,10 @@ def klasorleri_denetle():
 
 def senaryolari_denetle():
     var = [oge["id"] for oge in proje.list_scenarios()]
-    return eksik_yoksa((tek_yazici.GECELIK, tek_yazici.DONEM_SONU), var, "senaryo")
+    if ESKI_SENARYO in var:
+        raise LookupError("{} senaryosu silinmeli: dönem sonu artık AVUKAT_PERF_GECELIK'in 2. "
+                          "adımıdır".format(ESKI_SENARYO))
+    return eksik_yoksa(SENARYOLAR, var, "senaryo")
 
 
 def calisma_kaydini_denetle():
@@ -66,12 +111,14 @@ def calisma_kaydini_denetle():
         son["calisma_kimligi"])
 
 
+denetle("arka uç yeniden başlatma", arka_ucu_yeniden_baslat)
 denetle("kütüphane", lambda: "sürüm " + SURUM)
 denetle("ayar dosyaları", ayarlari_denetle)
 denetle("veri kümeleri", veri_kumelerini_denetle)
 denetle("klasörler", klasorleri_denetle)
 denetle("senaryolar", senaryolari_denetle)
 denetle("çalışma kaydı", calisma_kaydini_denetle)
+denetle("arka uç", arka_ucu_denetle)
 if sorunlar:
     raise RuntimeError("Duman testi geçmedi: " + ", ".join(sorunlar))
 print("Duman testi geçti.")

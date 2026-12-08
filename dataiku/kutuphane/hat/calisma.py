@@ -37,19 +37,6 @@ def gecikme(son, params, an=None):
     return int(gecen.total_seconds() // 3600), bool(eski)
 
 
-def donem_sonu_kacti(kayit, an=None):
-    """Ayın 2'si ve sonrasında bu ay hiç dönem sonu çalışması kaydı yok mu: senaryo hiç
-    başlamadı (tetikleyici kapalı, sunucu kapalı), kendi e-postası gelmez. Ay başından önce
-    başarılı gece yoksa (kurulum dönemi) sorulmaz. Günlük denetim senaryosu kullanır."""
-    an = simdi() if an is None else pd.Timestamp(an)
-    if kayit is None or kayit.empty or an.day < 2:
-        return False
-    ozet = kayit[kayit["kaynak"] == OZET]
-    bas, ay_basi = pd.to_datetime(ozet["baslangic"]), an.normalize().replace(day=1)
-    once = ((ozet["tur"] == "GECELIK") & (ozet["durum"] == "GECTI") & (bas < ay_basi)).any()
-    return bool(once and not ((ozet["tur"] == "DONEM_SONU") & (bas >= ay_basi)).any())
-
-
 def kimlik(zaman):
     """Örnek: C20261119020000-a1b2c3."""
     return "C" + pd.Timestamp(zaman).strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
