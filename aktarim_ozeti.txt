@@ -89,7 +89,7 @@ hat/veri_kumeleri.py cf116b54f64a
 hat/yuva.py 8103a72527bd
 webapp/index.html 8accef3a04dd
 webapp/stil.css 2f997adc5c3c
-webapp/uygulama.js 9c2b8cb7c54e
+webapp/uygulama.js 79998d0fd57c
 webapp/backend.py 9421a3bb9f4d
 tarifler/donem_sonu.py 83b5305a832e
 tarifler/duman_testi.py 65a5dbc07f26

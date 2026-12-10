@@ -109,6 +109,7 @@
 
   var durum = { sayfa: null, kod: null, filtre: { kriter: "", seviye: "", avukat: "" },
     olaylar: {}, eksikAlanlar: {}, notFiltresi: "", avukatArama: "", golge: { K1: false, K2: false }, bekleyen: [],
+    sureVerisi: null,
     okunamayan: [], parametreHatasi: null, sekme: "ozet", bolum: { genel: "ozet", sure: "ozet" } };
   var SAYFALAR = ["genel", "avukat", "sure", "kurallar", "veri"];
   var CIZICILER = {};
@@ -332,11 +333,14 @@
     "avukat.aylik"];
   function tahsilatBekleniyor() { return durum.bekleyen.indexOf(TAHSILAT_KAYNAGI) >= 0; }
   /* Kartın kendi başlığı (boş veriyle çizilir) korunur, gövdesi "kaynak bekleniyor" olur. */
-  function bekleniyorCiz(kok, kimlik) {
+  function bekleniyorCiz(kok, kimlik, metin) {
     try { CIZICILER[kimlik](kok, []); } catch (hata) { kok.innerHTML = ""; }
     var ust = kok.querySelector(".kart-ust");
-    kok.innerHTML = (ust ? ust.outerHTML : "") + bosDurum(tahsilatBekleniyorMetni(), true);
+    kok.innerHTML = (ust ? ust.outerHTML : "") + bosDurum(metin || tahsilatBekleniyorMetni(), true);
   }
+  /* Süre sonucu hiç üretilmemişse (dava takip bağlı değil; Aktif gecikme kartıyla aynı koşul,
+     genel.kpi çizicisi yazar; o bileşen sayfada öncedir) Öncelikli Dosyalar kartı başlığını korur. */
+  function sureBekleniyor() { return durum.sureVerisi === false; }
   function tahsilatBekleniyorMetni() {
     return rozet("KAYNAK_BEKLENIYOR", DURUM.KAYNAK_BEKLENIYOR) + " " + sistemAdi("tahsilat_raporu") +
       " tahsilat hareketleri henüz bağlanmadı; tahsilat sonuçları kaynak gelince üretilir.";
@@ -753,7 +757,8 @@
     var sari = al(d, "acik_sari"), turuncu = al(d, "acik_turuncu"), kirmizi = al(d, "acik_kirmizi");
     var canliKirmizi = al(d, "acik_kirmizi_canli");
     var gecikme, hepsi = golgeHepsi(), biri = durum.golge.K1 || durum.golge.K2;
-    if (al(d, "sure_verisi")) {
+    durum.sureVerisi = Boolean(al(d, "sure_verisi"));
+    if (durum.sureVerisi) {
       var toplam = (sari || 0) + (turuncu || 0) + (kirmizi || 0), payda = toplam || 1;
       /* Sayılar iki kriterin toplamıdır: ikisi de gölgedeyse nötr, biri gölgedeyse not düşülür. */
       gecikme = kpi("Aktif gecikme", "<span" + (canliKirmizi ? " style='color:var(--kirmizi)'" : "") +
@@ -1074,7 +1079,8 @@
           (n === "YOK" ? "Hesaplanmadı" : kac(n)) + "</button>";
       }).join("") + "</div>";
     kok.innerHTML = kartUstOzet("Avukat Performans Sıralaması", sayi(s.length, 0) + " avukat · " + (siraVar ?
-      "birleşik puana göre sıralı" : "birleşik puan henüz hesaplanmıyor") + " · sütun başlığına tıklayınca " +
+      "birleşik puana göre sıralı" : "birleşik puan henüz hesaplanmıyor, tahsilat puanına göre sıralı") +
+      " · sütun başlığına tıklayınca " +
       "sıralanır, satıra tıklayınca avukat kartı açılır", segment) + "<div class='kart-govde dolu'>" +
       tablo(["Sıra", "Avukat", "#Aktif dosya", "#Gerç./Bekl." + bilgi("Olgun dosyalarda gerçekleşen tahsilatın " +
         "beklenen tahsilata oranı")].concat(ACIKLAMA_SUTUNLARI.map(sutunBasligi), ["#Birleşik puan", "Not",
@@ -2152,6 +2158,11 @@
       var kimlik = kok.getAttribute("data-bilesen"), veri = bilesenler[kimlik];
       if (TAHSILAT_BILESENLERI.indexOf(kimlik) >= 0 && tahsilatBekleniyor() && !veriVar(veri)) {
         bekleniyorCiz(kok, kimlik);
+        return;
+      }
+      if (veri === undefined && kimlik === "genel.oncelikli" && sureBekleniyor()) {
+        bekleniyorCiz(kok, kimlik, sistemAdi("dava_takip") + " verisi bekleniyor; gecikmeler veri gelince " +
+          "burada listelenir.");
         return;
       }
       if (veri === undefined) {
